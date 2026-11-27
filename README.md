@@ -206,7 +206,7 @@ The first-run wizard asks for your detail preference and fallback backend. Start
 | `whisperx` | Recommended for transcription on a verified local machine. No API key; the skill manages a separate Python 3.12 environment and downloads its models. |
 | `groq` | Cloud `whisper-large-v3`; needs `GROQ_API_KEY` from [Groq](https://console.groq.com/keys). |
 | `openai` | Cloud `whisper-1`; needs `OPENAI_API_KEY` from [OpenAI](https://platform.openai.com/api-keys). |
-| `none` | Captions only. Local files and captionless URLs can still provide visual evidence. |
+| `none` | Captions only. Local files use a sidecar `.vtt`/`.srt` or an embedded subtitle track when present; captionless sources can still provide visual evidence. |
 
 Existing 0.2.0 users retain `auto`: Groq key first, then OpenAI. No automatic migration to local inference. Explicit `--whisper groq|openai|whisperx` overrides this run's fallback, while `--no-whisper` disables all fallbacks and still permits native captions. Those two flags conflict.
 

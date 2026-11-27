@@ -19,7 +19,7 @@ sys.path.insert(0, str(SCRIPT_DIR))
 
 from config import ConfigError, frame_cap, get_config, load_gemini_key, resolve_engine  # noqa: E402
 import gemini  # noqa: E402
-from download import download, fetch_captions, is_url, auth_args  # noqa: E402
+from download import download, fetch_captions, is_url, auth_args, local_captions  # noqa: E402
 from frames import MAX_FPS, auto_fps, auto_fps_focus, extract_at_timestamps, extract_keyframes, extract_scene_or_uniform, format_time, get_metadata, merge_frames, parse_time, parse_timestamps, validate_controls  # noqa: E402
 from transcribe import filter_range, format_transcript, parse_vtt  # noqa: E402
 from whisper import load_api_key, transcribe_video  # noqa: E402
@@ -207,6 +207,19 @@ def main() -> int:
         except SystemExit as exc:
             visual_error = f"Media unavailable: {exc}"
             errors.append(visual_error)
+
+    if not url_source and video_path and not track_available:
+        local = local_captions(video_path, work / "captions", sub_lang=args.sub_lang or config["sub_lang"])
+        if local.get("subtitle_path"):
+            try:
+                all_segments = parse_vtt(local["subtitle_path"])
+                track_available = bool(all_segments)
+                if track_available:
+                    track = local["caption_track"]
+                    transcript_source = (f"captions ({track['language']}, {track['kind']}, {track['provenance']})")
+                    print(f"[watch] using {track['kind']} captions: {track['provenance']}", file=sys.stderr)
+            except (OSError, ValueError) as exc:
+                errors.append(f"Local caption parsing failed: {exc}")
 
     try:
         duration = float((dl.get("info") or {}).get("duration") or 0)

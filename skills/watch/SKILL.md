@@ -141,7 +141,7 @@ For a presenter saying “look here,” “notice this,” or similar:
 
 ## Transcription and failure handling
 
-Full-track caption availability is checked before focus filtering. A silent focus interval does not trigger another transcription request. Reports distinguish no speech, disabled fallback, failed modalities, and missing cloud-chunk intervals.
+Local files use a sidecar `<name>[.<lang>].vtt|srt` beside the video, or else an embedded text subtitle track, before any speech fallback; `--sub-lang` selects a matching one. Full-track caption availability is checked before focus filtering. A silent focus interval does not trigger another transcription request. Reports distinguish no speech, disabled fallback, failed modalities, and missing cloud-chunk intervals.
 
 `WATCH_WHISPER_BACKEND=auto|groq|openai|whisperx|none` chooses the saved fallback. In `auto`, each provider looks up its key in environment → user config → cwd `.env`, preferring Groq before checking OpenAI. Explicit provider choices never borrow another provider's key.
 

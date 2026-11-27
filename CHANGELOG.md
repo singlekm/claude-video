@@ -2,6 +2,11 @@
 
 All notable changes to `/watch` are documented here.
 
+## [Unreleased] — singlekm fork
+
+### Added
+- **Local captions for local files.** A local video now uses a sidecar caption file (`<name>.vtt`, `<name>.srt`, or `<name>.<lang>.vtt|srt`) or an embedded text subtitle track (`mov_text`, `subrip`, `webvtt`, `ass`) before any speech fallback. `--sub-lang` picks a matching sidecar or track; otherwise a bare `<name>.vtt` wins, then English. The report names the source, e.g. `captions (en, sidecar, talk.en.vtt)` or `captions (eng, embedded, stream 1 (mov_text))`. Previously local files had no transcript without Whisper.
+
 ## [0.3.2] — 2026-09-25
 
 ### Changed

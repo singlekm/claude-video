@@ -26,6 +26,65 @@ def resolve_local(path: str) -> dict:
     return {'video_path': str(p), 'subtitle_path': None, 'info': {'title': p.name, 'url': str(p)}, 'downloaded': False}
 
 
+CAPTION_EXTS = ('.vtt', '.srt')
+TEXT_SUB_CODECS = {'mov_text', 'subrip', 'webvtt', 'ass', 'ssa', 'text'}
+
+
+def _sidecar_rank(path: Path, stem: str, sub_lang: str | None) -> tuple:
+    # <stem>.vtt beats <stem>.<lang>.vtt; a requested language beats both; VTT beats SRT.
+    lang = path.name[len(stem):-len(path.suffix)].strip('.').lower()
+    wanted = (sub_lang or '').lower()
+    return (0 if wanted and wanted != 'auto' and lang == wanted else 1,
+            0 if not lang else 1 if lang.startswith('en') else 2,
+            CAPTION_EXTS.index(path.suffix.lower()), path.name)
+
+
+def local_captions(video_path: str, work_dir: Path, sub_lang: str | None = None) -> dict:
+    """Find captions for a local file: a sidecar <stem>[.<lang>].vtt|srt, else an embedded text track.
+
+    Returns {} when none exist. Never raises for missing or unreadable captions; local caption
+    lookup is best-effort evidence, and the speech fallback still runs when it finds nothing.
+    """
+    video = Path(video_path)
+    stem = video.stem
+    try:
+        sidecars = [p for p in video.parent.iterdir()
+                    if p.is_file() and p.suffix.lower() in CAPTION_EXTS
+                    and (p.stem == stem or p.name.startswith(stem + '.')) and p.stat().st_size]
+    except OSError:
+        sidecars = []
+    if sidecars:
+        best = min(sidecars, key=lambda p: _sidecar_rank(p, stem, sub_lang))
+        lang = best.name[len(stem):-len(best.suffix)].strip('.') or 'unknown'
+        return {'subtitle_path': str(best.resolve()),
+                'caption_track': {'language': lang, 'kind': 'sidecar', 'provenance': best.name}}
+
+    probe = run_text(['ffprobe', '-v', 'error', '-select_streams', 's', '-show_entries',
+                      'stream=index,codec_name:stream_tags=language', '-of', 'json', str(video)])
+    streams = []
+    if probe.returncode == 0:
+        try:
+            streams = json.loads(probe.stdout or '{}').get('streams') or []
+        except (ValueError, AttributeError):
+            streams = []
+    text_streams = [s for s in streams if s.get('codec_name') in TEXT_SUB_CODECS]
+    if not text_streams:
+        return {}
+    wanted = (sub_lang or '').lower()
+    chosen = next((s for s in text_streams if wanted and wanted != 'auto'
+                   and (s.get('tags') or {}).get('language', '').lower() == wanted), text_streams[0])
+    work_dir.mkdir(parents=True, exist_ok=True)
+    out = work_dir / 'embedded.vtt'
+    result = run_text(['ffmpeg', '-v', 'error', '-y', '-i', str(video), '-map', f"0:{chosen['index']}",
+                       '-c:s', 'webvtt', str(out)])
+    if result.returncode != 0 or not out.is_file() or not out.stat().st_size:
+        print(f'[watch] embedded captions unreadable: {diagnostic(result.stderr, 300)}', file=sys.stderr)
+        return {}
+    lang = (chosen.get('tags') or {}).get('language') or 'unknown'
+    return {'subtitle_path': str(out),
+            'caption_track': {'language': lang, 'kind': 'embedded', 'provenance': f"stream {chosen['index']} ({chosen['codec_name']})"}}
+
+
 def auth_args(cookies_file=None, cookies_from_browser=None) -> list[str]:
     if cookies_file and cookies_from_browser:
         raise SystemExit('Choose either --cookies or --cookies-from-browser, not both.')
